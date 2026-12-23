@@ -457,8 +457,21 @@ details.more summary,details.adv summary,details.qf-more summary{cursor:pointer}
 .qf-calc{margin:8px 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-height:24px;font-size:13px}
 .qf-q{border:0;padding:0;margin:0 0 14px} .qf-q legend{margin-bottom:6px}
 .qf-more{margin-top:4px}
+.hint-card{margin-top:12px} .hint-card .row{gap:8px;flex-wrap:wrap;align-items:center}
+.qchecks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.qchecks li{display:flex;gap:8px;align-items:center;font-size:13px}
+.qv{display:inline-flex;justify-content:center;min-width:38px;padding:1px 6px;border-radius:5px;font-size:11.5px;font-weight:700;background:var(--neutral-soft);color:var(--muted)}
+.qchecks li[data-v=Yes] .qv{background:var(--ok-soft);color:var(--ok)} .qchecks li[data-v=No] .qv{background:var(--bad-soft);color:var(--bad)}
+.qcomment{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--surface-2);border-radius:0 6px 6px 0}
+.qscore{font-variant-numeric:tabular-nums;min-width:48px;justify-content:center}
+.qr-rec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--radius-m);padding:10px 14px;margin-bottom:14px}
+.qr-rec span{display:block;font-size:11.5px;font-weight:600;color:var(--muted)} .qr-rec p{margin:2px 0 0;font-size:13px} .qr-rec small{display:block;color:var(--muted)} .qr-rec .span3{grid-column:1/-1}
+.qr-list{display:grid;gap:10px;margin-bottom:14px}
+.qr-q{border:0;border-top:1px solid var(--line-2);padding:10px 0 0;margin:0} .qr-q legend{display:flex;flex-direction:column;padding:0;float:left;width:100%} .qr-q .radio-row{clear:both;padding-top:6px}
+.qbars{list-style:none;margin:0;padding:12px 16px;display:grid;gap:10px} .qbars li{display:flex;flex-direction:column;gap:3px} .qbars .ql{font-size:13px}
+.rtiles.q2{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:900px){.rtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.qf-compare{grid-template-columns:1fr 1fr}.qf-arrow{display:none}.qf-sum{grid-template-columns:1fr 1fr}.myres{grid-template-columns:1fr 1fr}.todo li{flex-wrap:wrap}.verdict{padding:14px}}
+@media (max-width:640px){.qr-rec{grid-template-columns:1fr 1fr}.qf-compare{grid-template-columns:1fr 1fr}.qf-arrow{display:none}.qf-sum{grid-template-columns:1fr 1fr}.myres{grid-template-columns:1fr 1fr}.todo li{flex-wrap:wrap}.verdict{padding:14px}}
 @media print{.sidebar,.topbar,.demo-banner,.filters,.btn,.modal-f{display:none!important}.shell{display:block}.content{overflow:visible}}
 @page{size:A4;margin:12mm}
 /* ---------- printable coaching form (one A4 page) ---------- */
@@ -503,7 +516,7 @@ details.more summary,details.adv summary,details.qf-more summary{cursor:pointer}
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* =====================================================================
- * AGS COACHING HUB — SHARED CORE (AGSCore) v1.1.0
+ * AGS COACHING HUB — SHARED CORE (AGSCore) v1.2.0
  *
  * This identical code runs in two places:
  *   1. Google Apps Script (Core.gs)  — AUTHORITATIVE for live data. It
@@ -519,7 +532,7 @@ details.more summary,details.adv summary,details.qf-more summary{cursor:pointer}
 var AGSCore = (function () {
   'use strict';
 
-  var CORE_VERSION = '1.1.0';
+  var CORE_VERSION = '1.2.0';
 
   // ------------------------------------------------------------------
   // Enumerations
@@ -578,6 +591,7 @@ var AGSCore = (function () {
     Users: ['UserID', 'Email', 'DisplayName', 'Role', 'TeamLeadID', 'Active', 'CampaignIDs'].concat(META),
     DevelopmentPlans: ['DevelopmentID', 'AgentID', 'SkillArea', 'Objective', 'RecommendedTraining', 'ProgressNotes', 'TargetDate', 'Status'].concat(META),
     AlertReviews: ['AlertReviewID', 'AlertKey', 'AgentID', 'Category', 'CoachingIDs', 'ReviewOutcome', 'ReviewNote'].concat(META),
+    CoachingReviews: ['ReviewID', 'CoachingID', 'AgentID', 'CampaignID', 'TeamLeadID', 'ReviewDate', 'Checks', 'Score', 'Comment'].concat(META),
     AuditLog: ['AuditID', 'Timestamp', 'ActorEmail', 'ActorRole', 'Action', 'EntityType', 'EntityID', 'RequestID', 'ChangedFields', 'Details'],
     SyncLog: ['SyncID', 'Timestamp', 'ActorEmail', 'Action', 'RequestID', 'Status', 'DurationMs', 'EntityType', 'EntityID', 'Message'],
     AppSettings: ['Key', 'Value', 'Description', 'UpdatedAt', 'UpdatedBy']
@@ -596,9 +610,19 @@ var AGSCore = (function () {
     templates: { sheet: 'Templates', id: 'TemplateID', prefix: 'TPL', yearly: false, label: 'Template' },
     users: { sheet: 'Users', id: 'UserID', prefix: 'USR', yearly: false, label: 'User' },
     development: { sheet: 'DevelopmentPlans', id: 'DevelopmentID', prefix: 'DV', yearly: true, label: 'Development item' },
-    alertReviews: { sheet: 'AlertReviews', id: 'AlertReviewID', prefix: 'AR', yearly: true, label: 'Alert review' }
+    alertReviews: { sheet: 'AlertReviews', id: 'AlertReviewID', prefix: 'AR', yearly: true, label: 'Alert review' },
+    qualityReviews: { sheet: 'CoachingReviews', id: 'ReviewID', prefix: 'CR', yearly: true, label: 'Coaching quality review' }
   };
-  var DATA_ENTITIES = ['campaigns', 'teamLeads', 'agents', 'kpis', 'templates', 'sessions', 'plans', 'items', 'followUps', 'development', 'alertReviews'];
+  var DATA_ENTITIES = ['campaigns', 'teamLeads', 'agents', 'kpis', 'templates', 'sessions', 'plans', 'items', 'followUps', 'development', 'alertReviews', 'qualityReviews'];
+  // Coaching quality spot-check: a manager reads a completed record and answers Yes / No / N/A.
+  var QUALITY_CHECKS = [
+    ['specific', 'The issue is specific', 'What happened and when, with a KPI result, an example or evidence.'],
+    ['actions', 'The actions are clear and can be checked', 'Someone else could tell at the follow-up whether each action was done.'],
+    ['fit', 'The actions fit the reason it happened', 'For example: a knowledge gap gets a refresher, not just "try harder".'],
+    ['followup', 'The follow-up was timely', 'Set at a sensible date and held on time (N/A if not due yet).'],
+    ['agent', 'The agent was heard', 'The agent\'s response is recorded or the coaching was acknowledged.']
+  ];
+  var QUALITY_ANSWERS = ['Yes', 'No', 'N/A'];
 
   var DEFAULT_SETTINGS = {
     Timezone: ['Asia/Manila', 'IANA timezone used for "today", due dates and display.'],
@@ -610,7 +634,11 @@ var AGSCore = (function () {
     TrainingMinAgents: ['3', 'Distinct agents coached in the same category that suggest a training opportunity.'],
     TrainingWindowDays: ['30', 'Window (days) for campaign-wide training-opportunity detection.'],
     DueSoonDays: ['3', 'Follow-ups and action items due within this many days are treated as approaching.'],
-    DocumentationExtraFields: ['', 'Optional. Extra CoachingSessions fields a completed record must have to count as fully documented (comma-separated). Blank = the basics only.']
+    DocumentationExtraFields: ['', 'Optional. Extra CoachingSessions fields a completed record must have to count as fully documented (comma-separated). Blank = the basics only.'],
+    FollowUpDays: ['14', 'Days from the coaching date to the first follow-up, unless a topic below says otherwise.'],
+    FollowUpDaysByTopic: ['', 'One per line: "Topic = days" for every campaign, or "Campaign: Topic = days" for one campaign. Example: Attendance = 7'],
+    ReminderEmails: ['ON', 'ON sends a morning email to team leads with late and due follow-ups, and a Monday summary to Managers and Admins. Needs the reminder schedule installed in Apps Script.'],
+    AppUrl: ['', 'The address of this app (for example https://agscoachinghub.vercel.app). Used for the link in reminder emails.']
   };
 
   // ------------------------------------------------------------------
@@ -730,11 +758,13 @@ var AGSCore = (function () {
   function canManagePlan(u, plan, sess) { return isOM(u) || ownsTL(u, plan.ResponsibleTeamLeadID) || (!!sess && ownsTL(u, sess.TeamLeadID)); }
   function canRecordFollowUp(u, fu, plan, sess) { return canManagePlan(u, plan, sess) || ownsTL(u, fu.ReviewingTeamLeadID); }
   function canEditDevelopment(u, d, agent) { return isOM(u) || (d && d.CreatedBy === u.email) || (!!agent && ownsTL(u, agent.TeamLeadID)); }
-  function canReviewAlert(u, agent) { return isOM(u) || isQuality(u) || (!!agent && ownsTL(u, agent.TeamLeadID)); }
+  // Repeat coaching on the same issue is reviewed by a Manager, Admin or Quality, not by the team lead who did the coaching.
+  function canReviewAlert(u, agent) { return isOM(u) || isQuality(u); }
+  function canReviewQuality(u) { return isOM(u) || isQuality(u); }
   function capabilities(u) {
     var om = isOM(u), adm = isAdmin(u);
     return { createCoaching: om || (!!u && u.role === ROLES.TL && !!u.teamLeadId), manageConfig: om, manageUsers: adm, viewAudit: adm, archive: om,
-      manageRoster: om, manageSync: adm, export: !!u, viewSettings: om, editTemplates: om, manageSettings: adm, reviewAllAlerts: om || isQuality(u) };
+      manageRoster: om, manageSync: adm, export: !!u, viewSettings: om, editTemplates: om, manageSettings: adm, reviewAllAlerts: om || isQuality(u), reviewQuality: om || isQuality(u) };
   }
 
 
@@ -1103,7 +1133,7 @@ var AGSCore = (function () {
       }
     });
     (alerts || []).forEach(function (a) {
-      if (a.active && !a.reviewed) push('High', 'Possible recurring issue — review', 'alerts', a.key, a.lastDate, a.count + ' records in "' + a.category + '" within ' + a.windowDays + ' days', (idx.agents[a.agentId] || {}).TeamLeadID, a.agentId);
+      if (a.active && !a.reviewed) push('High', 'Repeat coaching — manager review', 'alerts', a.key, a.lastDate, a.count + ' coaching records on "' + a.category + '" within ' + a.windowDays + ' days', (idx.agents[a.agentId] || {}).TeamLeadID, a.agentId);
     });
     sessCS.forEach(function (r) {
       if (r.Status === 'Scheduled' && r.CoachingDate < today) push('Medium', 'Scheduled session needs an update', 'sessions', r.CoachingID, r.CoachingDate, 'Session date has passed; mark it completed or cancelled', r.TeamLeadID, r.AgentID);
@@ -1519,6 +1549,7 @@ var AGSCore = (function () {
       case 'agents': return !!sc.agents[r.AgentID];
       case 'sessions': case 'plans': case 'items': case 'followUps': return !!sc.sessions[r.CoachingID];
       case 'development': case 'alertReviews': return !!sc.ownAgents[r.AgentID];
+      case 'qualityReviews': return !!sc.sessions[r.CoachingID];
       default: return true;
     }
   }
@@ -2067,7 +2098,28 @@ var AGSCore = (function () {
       else if (m.AgentID && !ctx.scope().all && !ctx.scope().ownAgents[m.AgentID]) e.AgentID = 'You can add development items only for your own agents.';
     });
   } };
+  function parseTopicDays(text) {
+    var rules = [], bad = [];
+    s(text).split(/\r?\n/).forEach(function (raw, i) {
+      var line = raw.trim(); if (!line) return;
+      var m = /^(?:([^:=]{1,100}):\s*)?([^=]{1,100}?)\s*=\s*(\d{1,3})$/.exec(line);
+      if (!m || +m[3] < 1 || +m[3] > 180) { bad.push(i + 1); return; }
+      rules.push({ campaign: s(m[1]).trim().toLowerCase(), topic: m[2].trim().toLowerCase(), days: +m[3] });
+    });
+    return { rules: rules, bad: bad };
+  }
+  // Days to the first follow-up for a campaign (name) and topic: campaign-specific rule, then any-campaign rule, then FollowUpDays.
+  function followUpDaysFor(settings, campaignName, topic) {
+    settings = settingsWithDefaults(settings);
+    var rules = parseTopicDays(settings.FollowUpDaysByTopic).rules, cn = s(campaignName).toLowerCase(), tp = s(topic).toLowerCase();
+    var hit = rules.filter(function (r) { return r.topic === tp && r.campaign && r.campaign === cn; })[0] || rules.filter(function (r) { return r.topic === tp && !r.campaign; })[0];
+    return hit ? hit.days : intSetting(settings, 'FollowUpDays', 14);
+  }
   var SETTING_RULES = {
+    FollowUpDays: function (v) { return /^\d{1,3}$/.test(v) && +v >= 1 && +v <= 180 ? '' : 'Enter a whole number of days from 1 to 180.'; },
+    FollowUpDaysByTopic: function (v) { var bad = parseTopicDays(v).bad; return v.length > 4000 ? 'Keep this under 4000 characters.' : bad.length ? 'Line ' + bad.join(', ') + ' should look like "Attendance = 7" or "Legacy: Attendance = 7" (1 to 180 days).' : ''; },
+    ReminderEmails: function (v) { return v === 'ON' || v === 'OFF' ? '' : 'Choose ON or OFF.'; },
+    AppUrl: function (v) { return v === '' || /^https:\/\/[^\s"'<>]{3,300}$/.test(v) ? '' : 'Enter the full https:// address, or leave it blank.'; },
     Timezone: function (v) { return /^(UTC|[A-Za-z]+(\/[A-Za-z0-9_+\-]+){1,2})$/.test(v) ? '' : 'Enter an IANA timezone such as Asia/Manila.'; },
     Environment: function (v) { return v === 'PROTOTYPE' || v === 'PRODUCTION' ? '' : 'Use PROTOTYPE or PRODUCTION.'; },
     RecurringScope: function (v) { return v === 'CAMPAIGN' || v === 'ALL' ? '' : 'Use CAMPAIGN or ALL.'; },
@@ -2094,7 +2146,7 @@ var AGSCore = (function () {
   } };
   H.reviewAlert = { write: true, fn: function (ctx, p) {
     var agent = ctx.get('agents', p.agentId), errors = {};
-    if (!canReviewAlert(ctx.user, agent)) forbid('Only the agent\'s assigned team lead, a Manager, an Admin or Quality can review this alert.');
+    if (!canReviewAlert(ctx.user, agent)) forbid('Repeat coaching is reviewed by a Manager, an Admin or Quality.');
     var key = s(p.alertKey), ids = Array.isArray(p.coachingIds) ? p.coachingIds.map(s) : [];
     if (!/^RI\|/.test(key) || key.length > 3000) errors.alertKey = 'Invalid alert reference.';
     if (!ids.length || ids.length > 60) errors.coachingIds = 'The alert has no contributing records.';
@@ -2107,6 +2159,135 @@ var AGSCore = (function () {
     var rec = ctx.insert('alertReviews', { AlertKey: key, AgentID: agent.AgentID, Category: s(p.category).slice(0, 100), CoachingIDs: ids.join(','), ReviewOutcome: p.outcome, ReviewNote: note }, 'ALERT_REVIEWED');
     ctx.primary = { entity: 'alertReviews', id: rec.AlertReviewID };
   } };
+
+  H.saveCoachingReview = { write: true, fn: function (ctx, p) {
+    if (!canReviewQuality(ctx.user)) forbid('Coaching quality reviews are done by Managers, Admins and Quality.');
+    var se = ctx.get('sessions', s(p.coachingId)), errors = {};
+    if (se.Status !== 'Completed') errors.coachingId = 'Only completed coaching records can be reviewed.';
+    var checks = {}, yes = 0, no = 0, given = p.checks || {};
+    QUALITY_CHECKS.forEach(function (q) {
+      var v = s(given[q[0]]);
+      if (QUALITY_ANSWERS.indexOf(v) < 0) errors['check.' + q[0]] = 'Answer Yes, No or N/A.';
+      checks[q[0]] = v; if (v === 'Yes') yes++; if (v === 'No') no++;
+    });
+    if (!Object.keys(errors).length && !yes && !no) errors['check.specific'] = 'Answer at least one check with Yes or No.';
+    var comment = s(p.comment).replace(CTRL_RE, '').trim();
+    if (comment.length > 2000) errors.comment = 'Keep the comment under 2000 characters.';
+    if (no && comment.length < 5) errors.comment = 'Say briefly what to improve, so the team lead can act on it.';
+    failIf(errors);
+    var fields = { CoachingID: se.CoachingID, AgentID: se.AgentID, CampaignID: se.CampaignID, TeamLeadID: se.TeamLeadID, ReviewDate: ctx.today,
+      Checks: JSON.stringify(checks), Score: String(Math.round(yes / (yes + no) * 100)), Comment: comment };
+    var ex = ctx.list('qualityReviews', function (r) { return r.CoachingID === se.CoachingID; })[0];
+    var rec = ex ? ctx.update('qualityReviews', ex.ReviewID, fields, p.expectedVersion || ex.RecordVersion, 'UPDATE') : ctx.insert('qualityReviews', fields, 'COACHING_REVIEWED');
+    ctx.primary = { entity: 'qualityReviews', id: rec.ReviewID };
+  } };
+  // Records to spot-check: up to n completed, unreviewed records per team lead in the period, picked the same way all month.
+  function qualitySample(data, f, today, n) {
+    var idx = buildIndex(data), reviewed = {}, byTl = {}, month = today.slice(0, 7);
+    (data.qualityReviews || []).filter(live).forEach(function (r) { reviewed[r.CoachingID] = r; });
+    function h(str) { var x = 2166136261; for (var i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul ? Math.imul(x, 16777619) : (x * 16777619) | 0; } return x >>> 0; }
+    (data.sessions || []).filter(sessionFilter(f || {}, idx, false)).forEach(function (se) {
+      if (se.Status !== 'Completed' || reviewed[se.CoachingID] || !se.TeamLeadID) return;
+      (byTl[se.TeamLeadID] = byTl[se.TeamLeadID] || []).push(se);
+    });
+    var out = [];
+    Object.keys(byTl).forEach(function (tl) { byTl[tl].sort(function (a, c) { return h(month + a.CoachingID) - h(month + c.CoachingID); }).slice(0, n || 3).forEach(function (se) { out.push(se); }); });
+    return out;
+  }
+  function qualitySummary(data, f) {
+    var idx = buildIndex(data), ids = {}, rows = {}, checks = {};
+    (data.sessions || []).filter(sessionFilter(f || {}, idx, false)).forEach(function (se) { if (se.Status === 'Completed') ids[se.CoachingID] = se; });
+    Object.keys(ids).forEach(function (id) { var tl = ids[id].TeamLeadID; if (!rows[tl]) rows[tl] = { teamLeadId: tl, completed: 0, reviewed: 0, scores: [], last: '' }; rows[tl].completed++; });
+    QUALITY_CHECKS.forEach(function (q) { checks[q[0]] = { key: q[0], label: q[1], yes: 0, no: 0 }; });
+    (data.qualityReviews || []).filter(live).forEach(function (r) {
+      var se = ids[r.CoachingID]; if (!se) return;
+      var row = rows[se.TeamLeadID]; row.reviewed++; if (n(r.Score) !== null) row.scores.push(n(r.Score)); if (r.ReviewDate > row.last) row.last = r.ReviewDate;
+      var c = json(r.Checks, {}); Object.keys(checks).forEach(function (k) { if (c[k] === 'Yes') checks[k].yes++; if (c[k] === 'No') checks[k].no++; });
+    });
+    var list = Object.keys(rows).map(function (k) { var r = rows[k]; r.avgScore = r.scores.length ? Math.round(r.scores.reduce(function (a, x) { return a + x; }, 0) / r.scores.length) : null; r.label = (idx.tls[k] || {}).FullName || k; return r; })
+      .sort(function (a, c) { return a.label < c.label ? -1 : 1; });
+    var all = []; list.forEach(function (r) { all = all.concat(r.scores); });
+    return { byTeamLead: list, checks: QUALITY_CHECKS.map(function (q) { var c = checks[q[0]]; c.rate = rate(c.yes, c.yes + c.no); return c; }),
+      reviewed: all.length, avgScore: all.length ? Math.round(all.reduce(function (a, x) { return a + x; }, 0) / all.length) : null };
+  }
+
+  // ------------------------------------------------------------------
+  // Reminder emails (built here, sent by Reminders.gs). Plain data in,
+  // { to, subject, html, text } out, so it can be tested without Gmail.
+  // ------------------------------------------------------------------
+  function htmlEsc(v) { return s(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function niceDate(d) { var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return isIsoDate(d) ? (+d.slice(8, 10)) + ' ' + m[+d.slice(5, 7) - 1] : s(d); }
+  function mailShell(title, intro, rowsHtml, link, linkText) {
+    var html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2937;max-width:640px">' +
+      '<h2 style="font-size:18px;margin:0 0 8px">' + htmlEsc(title) + '</h2><p style="margin:0 0 14px">' + intro + '</p>' + rowsHtml +
+      (link ? '<p style="margin:18px 0"><a href="' + htmlEsc(link) + '" style="background:#1f4e8c;color:#fff;padding:9px 16px;border-radius:6px;text-decoration:none;font-weight:bold">' + htmlEsc(linkText) + '</a></p>' : '') +
+      '<p style="font-size:12px;color:#6b7280;margin-top:18px">Sent by the AGS Coaching Hub. An Admin can turn these emails off in Settings, Rules, Advanced.</p></div>';
+    return html;
+  }
+  function mailTable(head, rows) {
+    return '<table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr>' + head.map(function (h) { return '<th style="text-align:left;border-bottom:2px solid #e5e7eb;padding:6px 8px">' + htmlEsc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td style="border-bottom:1px solid #f0f0f0;padding:6px 8px' + (i === 0 ? ';white-space:nowrap' : '') + '">' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  }
+  function reminderEmails(data, usersList, today, settings, opts) {
+    settings = settingsWithDefaults(settings); opts = opts || {};
+    var out = { daily: [], weekly: [] };
+    if (s(settings.ReminderEmails).toUpperCase() === 'OFF') return out;
+    var idx = buildIndex(data), url = s(settings.AppUrl).replace(/\/+$/, ''), users = (usersList || []).filter(function (u) { return live(u) && b(u.Active); });
+    // Daily: each team lead with something late, due today or waiting for their verdict.
+    users.filter(function (u) { return normRole(u.Role) === ROLES.TL && u.TeamLeadID; }).forEach(function (u) {
+      var me = u.TeamLeadID, late = [], dueToday = [], waiting = [];
+      (data.followUps || []).filter(live).forEach(function (x) {
+        var p = idx.plans[x.ActionPlanID], se = idx.sessions[x.CoachingID]; if (!p || !se || se.Status === 'Cancelled') return;
+        if (p.ResponsibleTeamLeadID !== me && x.ReviewingTeamLeadID !== me) return;
+        var row = [null, htmlEsc((idx.agents[x.AgentID] || {}).FullName || x.AgentID), htmlEsc(se.Category), htmlEsc(niceDate(se.CoachingDate))];
+        if (x.Status === 'Awaiting Evaluation') { row[0] = 'Needs your verdict'; waiting.push(row); }
+        else if (x.Status === 'Scheduled' && x.DueDate < today) { row[0] = '<b style="color:#b42318">' + diffDays(today, x.DueDate) + ' day' + (diffDays(today, x.DueDate) === 1 ? '' : 's') + ' late</b>'; late.push(row); }
+        else if (x.Status === 'Scheduled' && x.DueDate === today) { row[0] = '<b>Today</b>'; dueToday.push(row); }
+      });
+      var all = late.concat(dueToday, waiting); if (!all.length) return;
+      var parts = []; if (late.length) parts.push(late.length + ' late'); if (dueToday.length) parts.push(dueToday.length + ' due today'); if (waiting.length) parts.push(waiting.length + ' waiting for your verdict');
+      var first = s(u.DisplayName).split(' ')[0] || 'there';
+      out.daily.push({ to: s(u.Email).toLowerCase(), subject: 'Coaching follow-ups: ' + parts.join(', '),
+        html: mailShell('Your coaching follow-ups for ' + niceDate(today), 'Hi ' + htmlEsc(first) + ', these follow-ups need you. Each one takes about a minute: enter the new result, say how it went, and close it or set the next check.',
+          mailTable(['When', 'Agent', 'Topic', 'Coached on'], all), url ? url + '/#/dashboard' : '', 'Open My coaching'),
+        text: 'Coaching follow-ups: ' + parts.join(', ') + (url ? '\n' + url + '/#/dashboard' : '') });
+    });
+    // Weekly (Mondays, or when forced): Managers and Admins get a summary of the last 7 days for their campaigns.
+    var weekday = new Date(today + 'T00:00:00Z').getUTCDay();
+    if (weekday === 1 || opts.forceWeekly) {
+      var from = addDays(today, -7), to = addDays(today, -1);
+      users.filter(function (u) { var r = normRole(u.Role); return r === ROLES.ADMIN || r === ROLES.MANAGER; }).forEach(function (u) {
+        var isAdm = normRole(u.Role) === ROLES.ADMIN, camps = splitIds(u.CampaignIDs), inCamp = function (c) { return isAdm || camps.indexOf(c) >= 0; };
+        var rows = {}, alerts = detectRecurring(data, idx, settings, {}, today).filter(function (a) { return a.active && !a.reviewed && inCamp(a.campaignId); });
+        (data.sessions || []).filter(live).forEach(function (se) {
+          if (!inCamp(se.CampaignID) || se.Status !== 'Completed' || se.CoachingDate < from || se.CoachingDate > to) return;
+          var k = se.TeamLeadID || '-'; rows[k] = rows[k] || { coached: 0, fuDone: 0, fuOnTime: 0, late: 0 }; rows[k].coached++;
+        });
+        (data.followUps || []).filter(live).forEach(function (x) {
+          var p = idx.plans[x.ActionPlanID]; if (!p || !inCamp(x.CampaignID)) return;
+          var k = p.ResponsibleTeamLeadID || '-'; rows[k] = rows[k] || { coached: 0, fuDone: 0, fuOnTime: 0, late: 0 };
+          if ((x.Status === 'Completed' || x.Status === 'Awaiting Evaluation') && x.CompletedDate >= from && x.CompletedDate <= to) { rows[k].fuDone++; if (x.CompletedDate <= x.DueDate) rows[k].fuOnTime++; }
+          if (x.Status === 'Scheduled' && x.DueDate < today) rows[k].late++;
+        });
+        var res = coachingResults(data, { from: addDays(today, -90), to: today }, today, settings);
+        var resByTl = {}; res.byTeamLead.forEach(function (r) { resByTl[r.key] = r; });
+        var keys = Object.keys(rows).filter(function (k) { var tl = idx.tls[k]; return !tl || splitIds(tl.CampaignIDs).some(inCamp) || isAdm; })
+          .sort(function (a, c) { return ((idx.tls[a] || {}).FullName || a) < ((idx.tls[c] || {}).FullName || c) ? -1 : 1; });
+        if (!keys.length && !alerts.length) return;
+        var tot = { coached: 0, fuDone: 0, late: 0 }; keys.forEach(function (k) { tot.coached += rows[k].coached; tot.fuDone += rows[k].fuDone; tot.late += rows[k].late; });
+        var tbl = mailTable(['Team lead', 'Coached', 'Follow-ups done', 'On time', 'Late now', 'Improved (90 days)'], keys.map(function (k) {
+          var r = rows[k], rr = resByTl[k], imp = rr && rr.improved.value !== null ? Math.round(rr.improved.value) + '% <span style="color:#6b7280">(' + rr.improved.num + '/' + rr.improved.den + ')</span>' : '—';
+          return [htmlEsc((idx.tls[k] || {}).FullName || 'Not assigned'), String(r.coached), String(r.fuDone), r.fuDone ? Math.round(r.fuOnTime / r.fuDone * 100) + '%' : '—', r.late ? '<b style="color:#b42318">' + r.late + '</b>' : '0', imp];
+        }));
+        var alertHtml = alerts.length ? '<h3 style="font-size:15px;margin:18px 0 6px">Repeat coaching waiting for your review (' + alerts.length + ')</h3>' +
+          mailTable(['Agent', 'Topic', 'Records'], alerts.slice(0, 15).map(function (a) { return [htmlEsc((idx.agents[a.agentId] || {}).FullName || a.agentId), htmlEsc(a.category), a.count + ' in ' + a.windowDays + ' days']; })) : '';
+        out.weekly.push({ to: s(u.Email).toLowerCase(), subject: 'Weekly coaching summary: ' + tot.coached + ' coached, ' + tot.fuDone + ' follow-ups done, ' + tot.late + ' late',
+          html: mailShell('Coaching, ' + niceDate(from) + ' to ' + niceDate(to), 'Hi ' + htmlEsc(s(u.DisplayName).split(' ')[0] || 'there') + ', here is last week by team lead' + (isAdm ? '' : ' for your campaigns') + '.', tbl + alertHtml, url ? url + '/#/results' : '', 'Open Results'),
+          text: 'Weekly coaching summary: ' + tot.coached + ' coached, ' + tot.fuDone + ' follow-ups done, ' + tot.late + ' late' + (url ? '\n' + url + '/#/results' : '') });
+      });
+    }
+    return out;
+  }
 
   // ---------- logs, analytics, exports, recovery ----------
   H.getAuditLog = { admin: true, fn: function (ctx, p) { return { rows: ctx.repo.readLog('AuditLog', { limit: Math.min(+p.limit || 200, 1000), entityId: s(p.entityId), actor: s(p.actor).toLowerCase(), action: s(p.action) }) }; } };
@@ -2197,7 +2378,7 @@ var AGSCore = (function () {
       r.IsSynthetic = 'TRUE'; r.CreatedAt = ts; r.CreatedBy = by || 'synthetic.seed@example.com'; r.UpdatedAt = ts; r.UpdatedBy = r.CreatedBy; r.RecordVersion = '1';
       return r;
     }
-    var D = { campaigns: [], teamLeads: [], agents: [], kpis: [], templates: [], sessions: [], plans: [], items: [], followUps: [], development: [], alertReviews: [], users: [] };
+    var D = { campaigns: [], teamLeads: [], agents: [], kpis: [], templates: [], sessions: [], plans: [], items: [], followUps: [], development: [], alertReviews: [], qualityReviews: [], users: [] };
 
     // Campaigns: reuse existing (e.g. initialized in Sheets) or create the starting set.
     if (opts.campaigns && opts.campaigns.length) {
@@ -2398,6 +2579,16 @@ var AGSCore = (function () {
       itemRecs.forEach(function (it) { it.Status = plan.Status === 'Resolved' ? 'Done' : plan.Status === 'Closed — Target Not Met' ? pick(['Done', 'Cancelled']) : pick(['In Progress', 'Done', 'Not Started']); });
     });
 
+    var reviewers = ['dominic.reyes@example.com', 'rhea.lim@example.com', 'lea.fernandez@example.com'];
+    D.sessions.forEach(function (se, i) {
+      if (se.Status !== 'Completed' || diffDays(today, se.CoachingDate) > 75 || diffDays(today, se.CoachingDate) < 5 || i % 4) return;
+      var ck = {}, yes = 0, no = 0;
+      QUALITY_CHECKS.forEach(function (q, j) { var v = q[0] === 'followup' && chance(0.15) ? 'N/A' : chance(j === 2 ? 0.7 : 0.85) ? 'Yes' : 'No'; ck[q[0]] = v; if (v === 'Yes') yes++; if (v === 'No') no++; });
+      if (!yes && !no) return;
+      var day = addDays(se.CoachingDate, between(3, 12)); if (day > today) day = today;
+      D.qualityReviews.push(rec('qualityReviews', { CoachingID: se.CoachingID, AgentID: se.AgentID, CampaignID: se.CampaignID, TeamLeadID: se.TeamLeadID, ReviewDate: day,
+        Checks: JSON.stringify(ck), Score: Math.round(yes / (yes + no) * 100), Comment: no ? pick(['Make the actions measurable: say how many calls and by when.', 'Name the specific calls or dates, not just the topic.', 'The actions do not address the reason; consider a refresher.', 'Record the agent\'s side of the conversation.']) : pick(['Clear and specific. Good example for the team.', 'Well documented; follow-up on time.', '']) }, day, pick(reviewers)));
+    });
     ['Product knowledge', 'Call control', 'Time management', 'Documentation quality', 'Systems navigation', 'Customer empathy'].forEach(function (skill, i) {
       var a = D.agents[(i * 5 + 2) % D.agents.length], tl = D.teamLeads.filter(function (t) { return t.TeamLeadID === a.TeamLeadID; })[0];
       D.development.push(rec('development', { AgentID: a.AgentID, SkillArea: skill, Objective: 'Build confidence in ' + skill.toLowerCase() + ' through guided practice.', RecommendedTraining: pick(['Internal refresher module', 'Peer shadowing', 'Mentoring sessions']), ProgressNotes: i % 2 ? 'Synthetic: first module completed.' : '', TargetDate: addDays(today, between(10, 60)), Status: pick(DEV_STATUSES.slice(0, 3)) }, addDays(today, -between(5, 40)), tl.Email));
@@ -2409,14 +2600,15 @@ var AGSCore = (function () {
     CORE_VERSION: CORE_VERSION, ROLES: ROLES, ROLE_LABELS: ROLE_LABELS, ASSIGNABLE_ROLES: ASSIGNABLE_ROLES, normRole: normRole, isAdminRole: isAdminRole, isAdmin: isAdmin, isQuality: isQuality, COACHING_STATUSES: COACHING_STATUSES, PLAN_STATUSES: PLAN_STATUSES,
     OPEN_PLAN: OPEN_PLAN, CLOSED_PLAN: CLOSED_PLAN, PLAN_DECISIONS: PLAN_DECISIONS, ITEM_STATUSES: ITEM_STATUSES, FU_STATUSES: FU_STATUSES,
     OUTCOMES: OUTCOMES, ROOT_CAUSES: ROOT_CAUSES, METHODS: METHODS, PRIORITIES: PRIORITIES, SOURCES: SOURCES, DIRECTIONS: DIRECTIONS,
-    GAP_TYPES: GAP_TYPES, DEV_STATUSES: DEV_STATUSES, ACTIVE_STATUSES: ACTIVE_STATUSES, ALERT_OUTCOMES: ALERT_OUTCOMES,
+    GAP_TYPES: GAP_TYPES, DEV_STATUSES: DEV_STATUSES, ACTIVE_STATUSES: ACTIVE_STATUSES, ALERT_OUTCOMES: ALERT_OUTCOMES, QUALITY_CHECKS: QUALITY_CHECKS, QUALITY_ANSWERS: QUALITY_ANSWERS,
     SCHEMA: SCHEMA, META: META, ENTITIES: ENTITIES, DATA_ENTITIES: DATA_ENTITIES, DEFAULT_SETTINGS: DEFAULT_SETTINGS, FIELDS: FIELDS,
     STARTING_CAMPAIGNS: STARTING_CAMPAIGNS, STARTING_DESCRIPTION: STARTING_DESCRIPTION, TEMPLATE_KEYS: TEMPLATE_KEYS, WRITE_ACTIONS: WRITE_ACTIONS,
     AgsError: AgsError, s: s, n: n, b: b, isIsoDate: isIsoDate, addDays: addDays, diffDays: diffDays, json: json, arr: arr, rate: rate,
     fmtRate: fmtRate, round: round, clone: clone, isEmail: isEmail, live: live, blank: blank, byKey: byKey,
     settingsWithDefaults: settingsWithDefaults, intSetting: intSetting, sanitize: sanitize,
     isOM: isOM, canEditSession: canEditSession, canManagePlan: canManagePlan, canRecordFollowUp: canRecordFollowUp,
-    canEditDevelopment: canEditDevelopment, canReviewAlert: canReviewAlert, capabilities: capabilities,
+    canEditDevelopment: canEditDevelopment, canReviewAlert: canReviewAlert, canReviewQuality: canReviewQuality, capabilities: capabilities,
+    parseTopicDays: parseTopicDays, followUpDaysFor: followUpDaysFor, qualitySample: qualitySample, qualitySummary: qualitySummary, reminderEmails: reminderEmails,
     normCat: normCat, buildIndex: buildIndex, planStatus: planStatus, isOpenPlan: isOpenPlan, fuBucket: fuBucket,
     latestOutcome: latestOutcome, openFollowUp: openFollowUp, evaluateTarget: evaluateTarget, improvement: improvement,
     validateSession: validateSession, docMissing: docMissing, sessionFilter: sessionFilter, detectRecurring: detectRecurring,
@@ -2506,7 +2698,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
 (function () {
   'use strict';
   var C = AGSCore, CFG = window.AGS_CONFIG || {};
-  var DEMO_KEY = 'ags_demo_state_v1', DEMO_SCHEMA = 3;
+  var DEMO_KEY = 'ags_demo_state_v1', DEMO_SCHEMA = 4;
 
   // ---------------- storage (browser storage is never the system of record) ----------------
   var LS = (function () { try { var k = '__ags_t'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch (e) { return null; } })();
@@ -2995,7 +3187,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     var mine = myPriority(S.attn.priority), over = mine.filter(function (p) { return p.type === 'Overdue follow-up'; }).length, due = mine.filter(function (p) { return p.type === 'Follow-up due'; }).length;
     return subTabs([['sessions', 'Coaching records'], ['followups', 'Follow-ups', over + due || '', over > 0]], active);
   }
-  function resultsTabs(active) { return subTabs([['results', 'Is coaching working?'], ['teamleads', 'Team leads'], ['analytics', 'Patterns'], ['reports', 'Reports']], active); }
+  function resultsTabs(active) { return subTabs([['results', 'Is coaching working?'], ['quality', 'Coaching quality'], ['teamleads', 'Team leads'], ['analytics', 'Patterns'], ['reports', 'Reports']], active); }
 
   // ================= login =================
   function renderLogin(err) {
@@ -3050,8 +3242,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
   // ================= shell =================
   // Four places to go (five for Admins and Managers). Follow-ups sit under Coaching; team leads, patterns and reports under Results; templates under Settings.
   var NAV = [['dashboard', 'Home', 'dashboard'], ['sessions', 'Coaching', 'sessions'], ['agents', 'Agents', 'agents'], ['results', 'Results', 'analytics'], ['settings', 'Settings', 'settings', true]];
-  var NAV_OF = { followups: 'sessions', teamleads: 'results', analytics: 'results', reports: 'results', templates: 'settings' };
-  var DATE_PAGES = { dashboard: 1, sessions: 1, teamleads: 1, analytics: 1, reports: 1, followups: 1, results: 1 };
+  var NAV_OF = { followups: 'sessions', teamleads: 'results', analytics: 'results', reports: 'results', templates: 'settings', quality: 'results' };
+  var DATE_PAGES = { dashboard: 1, sessions: 1, teamleads: 1, analytics: 1, reports: 1, followups: 1, results: 1, quality: 1 };
   var PRESETS = [['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['ytd', 'Year to date'], ['all', 'All dates'], ['custom', 'Custom range…']];
 
   function renderShell() {
@@ -3072,7 +3264,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     paintSync();
   }
 
-  var TITLES = { dashboard: 'Home', sessions: 'Coaching', followups: 'Follow-ups', agents: 'Agents', teamleads: 'Team leads', analytics: 'Patterns', reports: 'Reports', templates: 'Templates', settings: 'Settings', results: 'Results' };
+  var TITLES = { dashboard: 'Home', sessions: 'Coaching', followups: 'Follow-ups', agents: 'Agents', teamleads: 'Team leads', analytics: 'Patterns', reports: 'Reports', templates: 'Templates', settings: 'Settings', results: 'Results', quality: 'Coaching quality' };
   function isTLHome() { return !!S.user && S.user.role === C.ROLES.TL && !!S.user.teamLeadId; }
   function pageTitle(page) { return page === 'dashboard' && isTLHome() ? 'My coaching' : TITLES[page]; }
   var PAGES = {};
@@ -3286,6 +3478,28 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     return html;
   };
   ACT.resBy = function (el) { S.f.results.by = el.dataset.by; render(); };
+
+  // ================= coaching quality: spot-checks =================
+  PAGES.quality = function () {
+    var f = pf('quality', { teamLeadId: '' }), filt = gFilters({ teamLeadId: f.teamLeadId });
+    var q = C.qualitySummary(S.data, filt), canRev = S.user.capabilities.reviewQuality;
+    var sample = canRev ? C.qualitySample(S.data, filt, S.today, 3) : [];
+    var rows = q.byTeamLead.length ? '<div class="table-wrap"><table class="t"><thead><tr><th>Team lead</th><th class="num">Completed records</th><th class="num">Reviewed</th><th>Average score</th><th>Last review</th></tr></thead><tbody>' +
+      q.byTeamLead.map(function (r) { return '<tr><td class="t-title">' + esc(r.label) + '</td><td class="num">' + r.completed + '</td><td class="num">' + r.reviewed + '</td><td>' + (r.avgScore === null ? '<span class="muted">Not reviewed yet</span>' : qualityBadge(r.avgScore)) + '</td><td class="tabular">' + (r.last ? esc(fmtDate(r.last)) : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      : emptyState('No completed coaching in this period', '');
+    var checks = '<ul class="qbars">' + q.checks.map(function (c) { return '<li><span class="ql">' + esc(c.label) + '</span>' + rateBar(c.rate) + '</li>'; }).join('') + '</ul><p class="small muted" style="padding:0 16px 12px">Share of reviews answering "Yes". The lowest bar is the best thing to train team leads on.</p>';
+    var pick = canRev ? (sample.length ? '<ul class="todo">' + sample.map(function (se) {
+      return '<li><span class="b plain">' + esc(tlName(se.TeamLeadID)) + '</span><div class="td-body"><b>' + esc(agName(se.AgentID)) + '</b><span class="t-sub">' + esc(se.Category) + ', ' + esc(fmtDate(se.CoachingDate)) + '</span></div>' +
+        '<button class="btn btn-sm btn-ghost" data-act="openSession" data-id="' + esc(se.CoachingID) + '">View</button><button class="btn btn-sm btn-primary" data-act="qualityReview" data-id="' + esc(se.CoachingID) + '">Review</button></li>'; }).join('') + '</ul>'
+      : emptyState('Nothing left to review', 'Every completed record in this period has a review.')) : '';
+    return resultsTabs('quality') +
+      '<div class="page-head"><div><p>Spot-check a few coaching records per team lead each month against five questions. Results shows whose coaching works; this shows why. ' + esc(rangeLabel()) + '.</p></div></div>' +
+      '<div class="filters" role="group" aria-label="Quality filters">' + fsel('quality', 'teamLeadId', 'Team lead', tlOpts(f.teamLeadId, 'All team leads', S.g.campaignId)) + '</div>' +
+      '<div class="rtiles q2"><div class="rtile"><span class="k-label">Records reviewed</span><span class="k-value">' + q.reviewed + '</span><span class="k-sub">in this period</span></div><div class="rtile"><span class="k-label">Average quality score</span><span class="k-value">' + (q.avgScore === null ? 'N/A' : q.avgScore + '%') + '</span><span class="k-sub">Yes answers out of Yes and No</span></div></div>' +
+      '<div class="grid g-dash"><div class="stack">' + (canRev ? '<section class="panel"><div class="panel-h"><h2>Records to review</h2><span class="sub">Up to three per team lead, picked at random and kept the same all month.</span></div>' + pick + '</section>' : '') +
+      '<section class="panel"><div class="panel-h"><h2>By team lead</h2></div>' + rows + '</section></div>' +
+      '<div class="stack"><section class="panel"><div class="panel-h"><h2>Where coaching falls short</h2></div>' + checks + '</section></div></div>';
+  };
   ACT.exportResults = function () {
     var r = S.lastResults; if (!r) return;
     var kindLabel = { measured: 'Measured', judged: 'Team lead judgment', pending: 'Waiting for follow-up', inconclusive: "Can't tell" };
@@ -3324,7 +3538,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       return '<tr><td><a href="#/agents/' + esc(r.a.AgentID) + '" class="t-title">' + esc(r.a.FullName) + '</a>' + (r.attn ? ' <span class="b warn">Needs a look</span>' : '') + '<div class="t-sub">' + esc(campName(r.a.CampaignID)) + '</div></td><td class="tabular">' + (r.last ? esc(fmtDate(r.last)) + '<div class="t-sub">' + C.diffDays(S.today, r.last) + ' days ago</div>' : '<span class="muted">Never</span>') + '</td><td class="num">' + r.open + '</td>' +
         '<td style="text-align:right"><button class="btn btn-sm" data-act="newCoaching" data-agent="' + esc(r.a.AgentID) + '">Coach</button></td></tr>';
     }).join('') + '</tbody></table></div>' : emptyState('No agents assigned to you', 'Ask an Admin to assign your agents.');
-    var other = myPriority(S.attn.priority).filter(function (p) { return p.type !== 'Overdue follow-up' && p.type !== 'Follow-up due' && p.type !== 'Follow-up awaiting evaluation' && p.type !== 'Incomplete documentation' && p.type !== 'Action item deadline approaching'; }).slice(0, 8);
+    var other = myPriority(S.attn.priority).filter(function (p) { return p.type !== 'Overdue follow-up' && p.type !== 'Follow-up due' && p.type !== 'Follow-up awaiting evaluation' && p.type !== 'Incomplete documentation' && p.type !== 'Action item deadline approaching' && p.type !== 'Repeat coaching — manager review'; }).slice(0, 8);
+    var fb = (S.data.qualityReviews || []).filter(function (r) { return C.live(r) && r.TeamLeadID === meId; }).sort(function (a, b) { return a.ReviewDate < b.ReviewDate ? 1 : -1; }).slice(0, 3);
+    var fbHtml = fb.length ? '<ul class="todo">' + fb.map(function (r) { var se = S.idx.sessions[r.CoachingID] || {};
+      return '<li>' + qualityBadge(r.Score) + '<div class="td-body"><b>' + esc(agName(r.AgentID)) + ', ' + esc(se.Category || '') + '</b><span class="t-sub">' + esc(r.Comment || 'No comment') + '</span><span class="t-sub">Reviewed ' + esc(fmtDate(r.ReviewDate)) + '</span></div><button class="btn btn-sm btn-ghost" data-act="openSession" data-id="' + esc(r.CoachingID) + '">View</button></li>'; }).join('') + '</ul>' : '';
     var otherHtml = other.length ? '<ul class="ledger">' + other.map(function (p) {
       return '<li data-sev="' + p.severity + '"><span class="rail" aria-hidden="true"></span><div class="l-body"><div class="l-type">' + esc(p.type) + '</div><div class="l-meta">' + esc([p.agentId ? agName(p.agentId) : '', p.detail].filter(Boolean).join(', ')) + '</div></div><div class="l-act"><button class="btn btn-sm" data-act="openPriority" data-entity="' + p.entity + '" data-id="' + esc(p.id) + '" data-agent="' + esc(p.agentId || '') + '">Open</button></div></li>';
     }).join('') + '</ul>' : emptyState('All clear', 'No drafts, alerts or late actions on your records.');
@@ -3337,6 +3554,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       '<section class="panel"><div class="panel-h"><h2>My agents</h2><span class="sub">Agents who need a look first, then the longest since their last coaching.</span></div>' + agHtml + '</section>' +
       '</div><div class="stack">' +
       '<section class="panel"><div class="panel-h"><h2>Is my coaching working?</h2></div>' + resHtml + '</section>' +
+      (fbHtml ? '<section class="panel"><div class="panel-h"><h2>Feedback on your coaching</h2><span class="sub">Spot-checks by your manager.</span></div>' + fbHtml + '</section>' : '') +
       '<section class="panel"><div class="panel-h"><h2>Also needs you</h2></div>' + otherHtml + '</section>' +
       '</div></div>';
   }
@@ -3417,7 +3635,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       '<h3>Basic information</h3><dl class="dl" style="margin-top:8px">' + dd('Agent', '<a href="#/agents/' + esc(s.AgentID) + '" data-act="goAgent" data-id="' + esc(s.AgentID) + '">' + esc(agName(s.AgentID)) + '</a>') + dd('Campaign', esc(campName(s.CampaignID))) +
       dd('Team lead', esc(tlName(s.TeamLeadID))) + dd('Coaching date', esc(fmtDate(s.CoachingDate))) + dd('Category', txt(s.Category)) + dd('Source of concern', txt(s.SourceOfConcern)) +
       dd('Related KPI', kpi ? esc(kpi.Name + ' — target ' + kpiTargetText(kpi)) : '') + (s.GapDescription ? dd('Gap description', txt(s.GapDescription), true) : '') + '</dl>' +
-      '<div class="sec"><h3>Performance gap</h3><dl class="dl">' + dd('Gap type', txt(s.GapType)) + dd('Expected standard', txt(s.ExpectedStandard)) + dd('Actual performance', txt(s.ActualPerformance)) +
+      '<div class="sec"><h3>Performance gap</h3><dl class="dl">' + dd('Gap type', txt(s.GapType)) + (s.ExpectedStandard && s.GapType !== 'Numeric' ? dd('Expected standard', txt(s.ExpectedStandard)) : '') + dd('Actual performance', txt(s.ActualPerformance)) +
       (s.GapType === 'Numeric' ? dd('Expected value', esc(fmtNum(s.ExpectedValue, kpi && kpi.Unit))) + dd('Actual value', esc(fmtNum(s.ActualValue, kpi && kpi.Unit))) : '') +
       dd('Performance gap', txt(s.PerformanceGap)) + dd('Observed period', txt(s.ObservedPeriod)) + dd('Supporting evidence', txt(s.SupportingEvidence), true) + '</dl></div>' +
       '<div class="sec"><h3>Root cause (team lead assessment)</h3><div class="row">' + (C.arr(s.RootCauses).map(function (r) { return '<span class="b plain">' + esc(r) + '</span>'; }).join('') || '<span class="muted">Not recorded</span>') + '</div>' + (s.RootCauseNotes ? '<p>' + esc(s.RootCauseNotes) + '</p>' : '') + '</div>' +
@@ -3434,7 +3652,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
         '<dl class="dl" style="margin-top:8px">' + dd('Plan status', sb(ps) + '<div class="t-sub">Updates automatically from the actions and follow-ups.</div>' + (plan.StatusNote ? '<div class="t-sub">' + esc(plan.StatusNote) + '</div>' : '')) + dd('Responsible team lead', esc(tlName(plan.ResponsibleTeamLeadID))) +
         dd('Target', esc((pk ? pk.Name + ': ' : '') + (target ? target + (pk ? ' ' + pk.Unit : '') : '') + (plan.TargetDirection ? ' (' + plan.TargetDirection + ')' : ''))) + dd('Baseline', esc(fmtNum(plan.BaselineValue, pk && pk.Unit))) +
         dd('Monitoring period', esc(fmtDate(plan.MonitoringStart) + ' to ' + fmtDate(plan.MonitoringEnd))) + dd('Next follow-up', plan.FollowUpDate ? esc(fmtDate(plan.FollowUpDate)) : '') +
-        dd('Expected improvement', txt(plan.ExpectedImprovement), true) + dd('Support required', txt(plan.SupportRequired), true) + '</dl>' +
+        dd('Expected improvement', txt(plan.ExpectedImprovement), true) + (plan.SupportRequired ? dd('Support required', txt(plan.SupportRequired), true) : '') + '</dl>' +
         '<h4 style="margin:12px 0 6px;font-size:.92rem">Action items <span class="muted small">(' + done + ' of ' + active + ' done)</span></h4>' +
         (k.items.length ? '<div class="table-wrap"><table class="t"><thead><tr><th>Action</th><th>Owner</th><th>Deadline</th><th>Action status</th></tr></thead><tbody>' + k.items.map(function (it) {
           var late = it.Deadline && it.Deadline < S.today && it.Status !== 'Done' && it.Status !== 'Cancelled';
@@ -3452,15 +3670,55 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
             (x.Status === 'Cancelled' ? '<div class="small muted">Cancelled: ' + esc(x.CancelReason) + '</div>' : '') + '</li>';
         }).join('') + '</ul>' : '<p class="muted">' + (s.Status === 'Completed' ? 'No follow-ups scheduled.' : 'Follow-ups are scheduled once the session is completed.') + '</p>') + '</div>';
     } else if (s.Status === 'Completed') body += '<div class="sec"><div class="note warn">This completed session has no action plan.</div></div>';
+    var qr = (S.data.qualityReviews || []).filter(function (r) { return C.live(r) && r.CoachingID === id; })[0];
+    if (qr) {
+      var qc = C.json(qr.Checks, {});
+      body += '<div class="sec"><div class="row"><h3 style="margin-right:auto">Coaching quality review</h3>' + qualityBadge(qr.Score) + '<span class="small muted">' + esc(qr.UpdatedBy || qr.CreatedBy) + ', ' + esc(fmtDate(qr.ReviewDate)) + '</span></div>' +
+        '<ul class="qchecks">' + C.QUALITY_CHECKS.map(function (q) { var v = qc[q[0]] || 'N/A'; return '<li data-v="' + esc(v) + '"><span class="qv">' + esc(v) + '</span>' + esc(q[1]) + '</li>'; }).join('') + '</ul>' +
+        (qr.Comment ? '<p class="qcomment">' + esc(qr.Comment) + '</p>' : '') + '</div>';
+    }
     body += '<div class="sec"><div class="row"><h3 style="margin-right:auto">Change history</h3><button class="btn btn-sm" data-act="loadHistory" data-id="' + esc(id) + '">Load change history</button></div><div id="hist-' + esc(id) + '"></div></div>';
     var foot = '<span class="left">Created by ' + esc(s.CreatedBy) + ' on ' + esc(fmtTs(s.CreatedAt)) + '. Version ' + esc(s.RecordVersion) + '.</span>' +
       (S.mode === 'demo' && !s.ArchivedAt ? '<button class="btn btn-sm btn-ghost" data-act="simConflict" data-id="' + esc(id) + '" title="Demo only">Simulate a colleague\'s edit</button>' : '') +
       (isOM() && !s.ArchivedAt ? '<button class="btn btn-danger" data-act="archiveSession" data-id="' + esc(id) + '">Archive</button>' : '') +
       (isOM() && s.ArchivedAt ? '<button class="btn" data-act="restoreSession" data-id="' + esc(id) + '">Restore</button>' : '') +
       '<button class="btn" data-act="printRecord" data-id="' + esc(id) + '">Print coaching form</button>' +
+      (S.user.capabilities.reviewQuality && s.Status === 'Completed' && !s.ArchivedAt ? '<button class="btn" data-act="qualityReview" data-id="' + esc(id) + '">' + (qr ? 'Edit quality review' : 'Review coaching quality') + '</button>' : '') +
       (canEdit ? '<button class="btn btn-primary" data-act="editCoaching" data-id="' + esc(id) + '">Edit record</button>' : '') + '<button class="btn" data-act="closeModal">Close</button>';
     openModal({ title: esc(s.Title || 'Coaching record'), sub: esc(s.CoachingID + ', ' + agName(s.AgentID) + ', ' + fmtDate(s.CoachingDate)), body: body, foot: foot, size: 'lg' });
   }
+  function qualityBadge(score) { var v = C.n(score); if (v === null) return '<span class="muted">—</span>'; return '<span class="b ' + (v >= 80 ? 'ok' : v >= 60 ? 'warn' : 'bad') + ' qscore">' + Math.round(v) + '%</span>'; }
+  ACT.qualityReview = function (el) { openQualityReview(el.dataset.id); };
+  function openQualityReview(id) {
+    var s = findSession(id); if (!s) return;
+    var ex = (S.data.qualityReviews || []).filter(function (r) { return C.live(r) && r.CoachingID === id; })[0], cur = ex ? C.json(ex.Checks, {}) : {};
+    var k = sessionKids(id), plan = k.plan, acts = k.items.filter(function (i) { return i.Status !== 'Cancelled'; });
+    var fus = k.fus.filter(function (x) { return x.Status === 'Completed' || x.Status === 'Awaiting Evaluation'; });
+    var body = '<div id="qr-top"></div><div class="qr-rec"><div><span>Agent</span><b>' + esc(agName(s.AgentID)) + '</b></div><div><span>Team lead</span><b>' + esc(tlName(s.TeamLeadID)) + '</b></div><div><span>Topic</span><b>' + esc(s.Category) + '</b><small>' + esc(fmtDate(s.CoachingDate)) + '</small></div>' +
+      '<div class="span3"><span>What needs to improve</span><p>' + esc([s.ActualPerformance, s.PerformanceGap ? 'gap: ' + s.PerformanceGap : ''].filter(Boolean).join(', ') || '—') + '</p></div>' +
+      '<div class="span3"><span>What was agreed</span><p>' + esc(s.DiscussionSummary || '—') + '</p></div>' +
+      '<div class="span3"><span>Actions</span><p>' + (acts.length ? acts.map(function (i) { return esc(i.Description) + (i.Deadline ? ' (by ' + esc(fmtDate(i.Deadline)) + ')' : ''); }).join('<br>') : '—') + '</p></div>' +
+      '<div class="span3"><span>Follow-up</span><p>' + (plan ? 'Set for ' + esc(fmtDate((k.fus[0] || {}).DueDate || plan.FollowUpDate)) : '—') + (fus.length ? '; held ' + fus.map(function (x) { return esc(fmtDate(x.CompletedDate)) + (x.CompletedDate > x.DueDate ? ' (late)' : ' (on time)'); }).join(', ') : '; not held yet') +
+      (s.AgentFeedback ? '<br>Agent\'s response: ' + esc(s.AgentFeedback) : '') + (C.b(s.AgentAcknowledged) ? '<br>Acknowledged by the agent' : '') + '</p></div></div>' +
+      '<div class="qr-list">' + C.QUALITY_CHECKS.map(function (q) {
+        return '<fieldset class="qr-q"><legend><b>' + esc(q[1]) + '</b><span class="small muted">' + esc(q[2]) + '</span></legend><div class="radio-row">' + C.QUALITY_ANSWERS.map(function (a) {
+          return '<label class="radio-pill"><input type="radio" name="qr-' + q[0] + '" value="' + a + '"' + (cur[q[0]] === a ? ' checked' : '') + '> ' + a + '</label>'; }).join('') + '</div><div class="err" id="e-check-' + q[0] + '" hidden></div></fieldset>';
+      }).join('') + '</div>' +
+      '<label class="lbl" for="qr-c">Feedback for the team lead <span class="muted">(needed when anything is "No")</span></label><textarea id="qr-c" class="input" maxlength="2000" placeholder="One thing to keep doing, one thing to change">' + esc(ex ? ex.Comment : '') + '</textarea><div class="err" id="e-comment" hidden></div>' +
+      '<p class="small muted" style="margin-top:8px">The team lead sees this review on the record and on their home page.</p>';
+    var m = openModal({ title: 'Coaching quality review', sub: esc(s.CoachingID + ', ' + tlName(s.TeamLeadID)), body: body, sticky: true,
+      foot: '<span class="left" id="qr-score"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn btn-primary" id="qr-save">Save review</button>' });
+    function score() { var y = 0, nn = 0; C.QUALITY_CHECKS.forEach(function (q) { var v = ($('input[name=qr-' + q[0] + ']:checked', m) || {}).value; if (v === 'Yes') y++; if (v === 'No') nn++; }); $('#qr-score', m).innerHTML = y + nn ? 'Score: ' + qualityBadge(y / (y + nn) * 100) : ''; }
+    m.addEventListener('change', score); score();
+    $('#qr-save', m).onclick = function () {
+      var checks = {}; C.QUALITY_CHECKS.forEach(function (q) { checks[q[0]] = ($('input[name=qr-' + q[0] + ']:checked', m) || {}).value || ''; });
+      var btn = this; busy(btn, true);
+      Api.write('saveCoachingReview', { coachingId: id, checks: checks, comment: $('#qr-c', m).value, expectedVersion: ex ? ex.RecordVersion : '' }, 'Quality review ' + id).then(function () {
+        closeModal(true); render(); toast('Quality review saved.', 'ok');
+      }, function (e) { busy(btn, false); if (e && e.queued) { closeModal(true); writeError(e); return; } if (!showFieldErrors(m, e, 'e-')) $('#qr-top', m).innerHTML = '<div class="note bad" role="alert" style="margin-bottom:12px">' + esc(e.message) + '</div>'; });
+    };
+  }
+
   // ---------------- printable coaching form (single A4 page) ----------------
   var PRINT_MAX_MM = 266, PX_PER_MM = 96 / 25.4, PRINT_MIN_ZOOM = 0.72;
   function logoDataUrl() { var el = $('.brand-mark'); if (!el) return ''; var m = /url\("?(data:image\/[^")]+)"?\)/.exec(getComputedStyle(el).backgroundImage || ''); return m ? m[1] : ''; }
@@ -3474,7 +3732,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       gap = '<div class="pf-grid">' + f('KPI', esc(kp.Name)) + f('Current result', esc(fmtNum(s.ActualValue, kp.Unit))) + f('Target', esc(kpiTargetText(kp))) +
         f('Gap to target', esc(g ? g.text : (s.PerformanceGap || '')), 'pf-wide') + (s.SupportingEvidence ? f('Evidence reference', L(s.SupportingEvidence), 'pf-wide') : '') + '</div>';
     } else {
-      gap = '<div class="pf-grid two">' + f('What was observed', L(s.ActualPerformance)) + f('What is expected', L(s.ExpectedStandard)) + (s.GapDescription ? f('Gap description', L(s.GapDescription), 'pf-wide') : '') + '</div>';
+      gap = '<div class="pf-grid two">' + f('What was observed', L(s.ActualPerformance)) + (s.ExpectedStandard ? f('What is expected', L(s.ExpectedStandard)) : '') + (s.GapDescription ? f('Gap description', L(s.GapDescription), 'pf-wide') : '') + '</div>';
     }
     var rc = C.arr(s.RootCauses);
     var items = k.items.filter(function (i) { return i.Status !== 'Cancelled'; }), shown = items.slice(0, 8);
@@ -3696,7 +3954,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       fld({ f: 'coaching.Category', label: 'Topic', type: 'select', lvl: 'draft', options: opts(campCats(s.CampaignID).concat(s.Category && campCats(s.CampaignID).indexOf(s.Category) < 0 ? [s.Category] : []), s.Category, 'Select topic') }) +
       fld({ f: 'coaching.CampaignID', label: 'Campaign', type: 'select', lvl: 'draft', options: campOpts(s.CampaignID, 'Select campaign', true), wrapId: 'w-camp', hidden: liveCamps().filter(function (c) { return c.Status === 'Active'; }).length < 2 && !!s.CampaignID }) +
       (om ? fld({ f: 'coaching.TeamLeadID', label: 'Team lead', type: 'select', lvl: 'scheduled', options: tlOpts(s.TeamLeadID, 'Select team lead') }) : '') +
-      '</div></section>' +
+      '</div><div id="cf-hints" aria-live="polite"></div></section>' +
 
       '<section class="csec"><h3>2. What needs to improve</h3><div class="radio-row" role="radiogroup" aria-label="How is it measured?">' +
       '<label class="radio-pill"><input type="radio" name="gapmode" value="kpi"' + (mode === 'kpi' ? ' checked' : '') + '> A KPI result</label>' +
@@ -3717,9 +3975,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       '<button class="btn btn-sm" style="margin-top:8px" data-act="addItemRow">Add another action</button>' +
       (id ? '<div class="hint">Set each action\'s status as the agent progresses. The plan status updates automatically.</div>' : '') +
       '<div class="fgrid three" style="margin-top:14px">' +
-      fld({ f: 'plan.FollowUpDate', label: 'Check results on', type: 'date', lvl: 'completed', value: plan.FollowUpDate, hint: 'A follow-up is scheduled for this date.' }) + '</div></section>' +
+      fld({ f: 'plan.FollowUpDate', label: 'Check results on', type: 'date', lvl: 'completed', value: plan.FollowUpDate, hint: '<span id="fu-hint">A follow-up is scheduled for this date.</span>' }) + '</div></section>' +
 
-      '<details class="csec more" id="cf-more"' + (moreOpen ? ' open' : '') + '><summary><b>More details</b> <span class="muted small">Optional: session status, priority, root cause, method, target, the agent\'s response</span></summary><div class="fgrid three" style="margin-top:12px">' +
+      '<details class="csec more" id="cf-more"' + (moreOpen ? ' open' : '') + '><summary><b>More details</b> <span class="muted small">Optional: session status, priority, root cause, method, target, evidence, the agent\'s response</span></summary><div class="fgrid three" style="margin-top:12px">' +
       fld({ f: 'coaching.Status', label: 'Session', type: 'select', options: opts(statusList, s.Status) }) +
       fld({ f: 'coaching.Priority', label: 'Priority', type: 'select', options: opts(C.PRIORITIES, s.Priority, 'Select') }) +
       fld({ f: 'coaching.SourceOfConcern', label: 'How the issue was found', type: 'select', options: opts(C.SOURCES, s.SourceOfConcern, 'Select') }) +
@@ -3728,12 +3986,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       fld({ f: 'coaching.CoachingMethod', label: 'Coaching method', type: 'select', options: opts(C.METHODS, s.CoachingMethod, 'Select method') }) +
       fld({ f: 'coaching.AgentFeedback', label: 'Agent\'s response', value: s.AgentFeedback, max: 4000 }) +
       fld({ f: 'coaching.RootCauseNotes', label: 'Reason notes (needed for Other)', value: s.RootCauseNotes, max: 2000, wrapId: 'w-rcnote', hidden: rc[0] !== 'Other' && !s.RootCauseNotes, span: 'span3' }) +
-      '<div id="w-exp" class="span3"' + (mode === 'obs' ? '' : ' hidden') + '>' + fld({ f: 'coaching.ExpectedStandard', label: 'What is expected', type: 'textarea', rows: 2, max: 1000, value: s.GapType === 'Numeric' ? '' : s.ExpectedStandard, ph: 'e.g. Logged in and ready at shift start' }) + '</div>' +
       fld({ f: 'plan.TargetValue', label: 'Target at follow-up', type: 'number', value: tv, wrapId: 'w-tv', hint: '<span id="tv-hint">Taken from the KPI; change it if you agreed a step target.</span>' }) +
       fld({ f: 'plan.TargetMin', label: 'Target range minimum', type: 'number', value: tmin, wrapId: 'w-tmin' }) +
       fld({ f: 'plan.TargetMax', label: 'Target range maximum', type: 'number', value: tmax, wrapId: 'w-tmax' }) +
       fld({ f: 'coaching.SupportingEvidence', label: 'Evidence reference', value: s.SupportingEvidence, max: 4000, ph: 'QA form, report or call ID' }) +
-      fld({ f: 'plan.SupportRequired', label: 'Support needed', value: plan.SupportRequired, max: 2000 }) +
       '<div class="span3"><label class="check"><input type="checkbox" data-f="coaching.AgentAcknowledged"' + (C.b(s.AgentAcknowledged) ? ' checked' : '') + '> The agent acknowledged this coaching</label></div>' +
       '</div></details>';
 
@@ -3782,11 +4038,48 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       else if (t.id === 'fld-coaching-RootCauses') { $('#w-rcnote', m).hidden = t.value !== 'Other' && !fv(m, 'coaching.RootCauseNotes'); }
       else if (t.id === 'fld-coaching-RelatedKPIID') kpiChanged(m);
       else if (t.id === 'fld-coaching-Status') { reqUI(m); $('#w-cancel', m).hidden = t.value !== 'Cancelled'; var sv = $('#cf-save', m); if (sv && !F.id) sv.textContent = t.value === 'Scheduled' ? 'Schedule coaching' : 'Save coaching'; }
-      else if (t.id === 'fld-coaching-CoachingDate' && !F.id) { var fu = $('#fld-plan-FollowUpDate', m); if (!fu.dataset.touched && C.isIsoDate(t.value)) fu.value = C.addDays(t.value, 14); }
       else if (t.id === 'fld-plan-FollowUpDate') t.dataset.touched = '1';
+      if (/^fld-coaching-(AgentID|CampaignID|Category|CoachingDate)$/.test(t.id)) formHints(m);
     });
-    modeUI(m); reqUI(m);
+    modeUI(m); reqUI(m); formHints(m);
   }
+  // New records: follow-up date from the topic, a template for the topic, an open plan on the same topic, repeat coaching.
+  function formHints(m) {
+    var F = m._form, box = $('#cf-hints', m); if (!box) return;
+    var agent = fv(m, 'coaching.AgentID'), camp = fv(m, 'coaching.CampaignID'), cat = fv(m, 'coaching.Category'), date = fv(m, 'coaching.CoachingDate') || S.today;
+    if (!F.id) {
+      var fu = $('#fld-plan-FollowUpDate', m), days = C.followUpDaysFor(S.settings, campName(camp), cat);
+      if (fu && !fu.dataset.touched && C.isIsoDate(date)) { fu.value = C.addDays(date, days); $('#fu-hint', m).textContent = days + ' days after the coaching' + (cat ? ' (the follow-up time for ' + cat + ')' : '') + '. Change it if you agreed another date.'; }
+    }
+    var html = '';
+    if (!F.id && agent && cat) {
+      var idx = S.idx, norm = C.normCat(cat, idx.camps[camp]);
+      var mine = (idx.sessionsByAgent[agent] || []).filter(function (x) { return x.Status !== 'Cancelled' && x.Status !== 'Draft' && C.normCat(x.Category, idx.camps[x.CampaignID]) === norm; });
+      var open = mine.map(function (x) { return { s: x, p: idx.planBySession[x.CoachingID] }; }).filter(function (o) { return o.p && C.isOpenPlan(C.planStatus(o.p, idx, S.today)); })
+        .sort(function (a, b) { return a.s.CoachingDate < b.s.CoachingDate ? 1 : -1; })[0];
+      if (open) {
+        var nfu = (idx.fusByPlan[open.p.ActionPlanID] || []).filter(function (x) { return x.Status === 'Scheduled' || x.Status === 'Awaiting Evaluation'; })[0];
+        var canFu = nfu && C.canRecordFollowUp(me(), nfu, open.p, open.s);
+        html += '<div class="note warn hint-card" data-hint="open-plan"><b>' + esc(agName(agent)) + ' already has an open plan on ' + esc(open.s.Category) + '</b> from ' + esc(fmtDate(open.s.CoachingDate)) +
+          (nfu ? ', with a follow-up due ' + esc(fmtDate(nfu.DueDate)) : '') + '. If this is the same issue, record a follow-up on that plan instead of starting a new one.' +
+          '<div class="row" style="margin-top:8px">' + (canFu ? '<button class="btn btn-sm btn-primary" data-act="hintFollowUp" data-id="' + esc(nfu.FollowUpID) + '">Record a follow-up instead</button>' : '') +
+          '<button class="btn btn-sm" data-act="hintOpenRecord" data-id="' + esc(open.s.CoachingID) + '">Open that record</button><span class="small muted">Or carry on below if it is a new issue.</span></div></div>';
+      }
+      var T = C.intSetting(S.settings, 'RecurringThreshold', 3), W = C.intSetting(S.settings, 'RecurringWindowDays', 30), start = C.addDays(date, -(W - 1));
+      var recent = mine.filter(function (x) { return x.Status === 'Completed' && x.CoachingDate >= start && x.CoachingDate <= date; }).length;
+      if (recent + 1 >= T) html += '<div class="note bad hint-card" data-hint="repeat"><b>This would be coaching number ' + (recent + 1) + ' on ' + esc(cat) + ' for ' + esc(agName(agent)) + ' in ' + W + ' days.</b> ' +
+        'Coaching on this issue is not working yet, so it goes to a manager for review. Think about what else is needed: training, a tool or process fix, or a different approach.</div>';
+    }
+    if (!F.id && !F.templateId && cat) {
+      var tps = (S.data.templates || []).filter(function (x) { return C.live(x) && C.b(x.Active) && x.Category === cat && (x.CampaignID === 'ALL' || x.CampaignID === camp); });
+      if (tps.length) html += '<div class="note hint-card" data-hint="template">There ' + (tps.length === 1 ? 'is a template' : 'are ' + tps.length + ' templates') + ' for ' + esc(cat) + ': ' +
+        tps.slice(0, 3).map(function (x) { return '<button class="btn btn-sm" data-act="hintTemplate" data-id="' + esc(x.TemplateID) + '">Use "' + esc(x.Name) + '"</button>'; }).join(' ') + ' <span class="small muted">It fills in suggested actions and talking points.</span></div>';
+    }
+    box.innerHTML = html;
+  }
+  ACT.hintTemplate = function (el) { var m = el.closest('.modal-backdrop'), sel = $('#tpl-pick', m); if (sel) sel.value = el.dataset.id; applyTemplate(m, el.dataset.id); m._form.templateId = el.dataset.id; formHints(m); };
+  ACT.hintFollowUp = function (el) { var id = el.dataset.id; closeModal(true); openQuickFollowUp(id); };
+  ACT.hintOpenRecord = function (el) { var id = el.dataset.id; closeModal(true); openSession(id); };
   function campaignChanged(m, keepAgent) {
     var c = fv(m, 'coaching.CampaignID');
     $('#fld-coaching-AgentID', m).innerHTML = agentOpts(c, keepAgent || '', 'Select agent', true);
@@ -3804,7 +4097,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
   }
   function modeUI(m) {
     var kpiMode = gapMode(m) === 'kpi', c = fv(m, 'coaching.CampaignID'), k = S.idx.kpis[fv(m, 'coaching.RelatedKPIID')];
-    $('#g-kpi', m).hidden = !kpiMode; $('#g-obs', m).hidden = kpiMode; $('#w-exp', m).hidden = kpiMode;
+    $('#g-kpi', m).hidden = !kpiMode; $('#g-obs', m).hidden = kpiMode;
     var none = $('#kpi-none', m); none.textContent = kpiMode && c && !campKpis(c).length ? 'No KPIs are set up for this campaign yet. Use "Something I observed", or ask an Admin or Manager to add one.' : (k ? 'Target ' + kpiTargetText(k) + ', ' + k.TargetDirection.toLowerCase() + '.' : '');
     $('#unit-hint', m).textContent = k ? 'In ' + k.Unit + '.' : '';
     var range = kpiMode && k && k.TargetDirection === 'Within Range', single = kpiMode && k && (k.TargetDirection === 'Higher Is Better' || k.TargetDirection === 'Lower Is Better');
@@ -3848,7 +4141,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     function put(f, v) { var el = $('[data-f="' + f + '"]', m); if (el && v && !el.value) { el.value = v; filled++; } }
     if (t.CampaignID !== 'ALL' && !fv(m, 'coaching.CampaignID')) { $('#fld-coaching-CampaignID', m).value = t.CampaignID; campaignChanged(m); }
     if (t.Category) { var cat = $('#fld-coaching-Category', m); if (!cat.value && Array.prototype.some.call(cat.options, function (x) { return x.value === t.Category; })) { cat.value = t.Category; filled++; } }
-    put('coaching.CoachingMethod', c.CoachingMethod); put('coaching.ExpectedStandard', c.ExpectedStandard); put('plan.SupportRequired', c.SupportRequired);
+    put('coaching.CoachingMethod', c.CoachingMethod);
     if (c.DiscussionPrompts) { var ph = $('#prompts-hint', m); ph.hidden = false; ph.textContent = 'Discussion prompts: ' + c.DiscussionPrompts; }
     var box = $('#items', m);
     (c.ActionItems || []).forEach(function (txt2) {
@@ -3874,7 +4167,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     c.AcknowledgedAt = c.AgentAcknowledged ? (F.base.AcknowledgedAt || c.CoachingDate) : '';
     if (F.templateId) c.TemplateID = F.templateId;
     var k = mode === 'kpi' ? S.idx.kpis[f['coaching.RelatedKPIID']] : null, actual = f['coaching.ActualValue'];
-    var p = { FollowUpDate: f['plan.FollowUpDate'], SupportRequired: f['plan.SupportRequired'] };
+    var p = { FollowUpDate: f['plan.FollowUpDate'] };   // Support needed is no longer asked; older plans keep theirs
     if (mode === 'kpi') {
       var range = k && k.TargetDirection === 'Within Range';
       c.GapType = 'Numeric'; c.RelatedKPIID = f['coaching.RelatedKPIID']; c.ActualValue = actual;
@@ -3887,7 +4180,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       p.BaselineValue = actual;
     } else {
       c.GapType = 'Descriptive'; c.RelatedKPIID = ''; c.ActualValue = ''; c.ExpectedValue = ''; c.PerformanceGap = '';
-      c.ActualPerformance = f['coaching.ActualPerformance']; c.ExpectedStandard = f['coaching.ExpectedStandard'];
+      c.ActualPerformance = f['coaching.ActualPerformance']; c.ExpectedStandard = F.base.GapType === 'Descriptive' ? (F.base.ExpectedStandard || '') : '';   // no longer asked; kept on older records
       p.TargetKPIID = ''; p.TargetDirection = 'Qualitative Evaluation'; p.TargetValue = ''; p.TargetMin = ''; p.TargetMax = ''; p.BaselineValue = '';
     }
     if (!F.id) p.MonitoringStart = c.CoachingDate;
@@ -4184,8 +4477,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     var alerts = C.detectRecurring(S.data, S.idx, S.settings, { agentId: id }, S.today);
     var u = me(), canReview = C.canReviewAlert(u, a);
     var alertHtml = alerts.length ? alerts.map(function (al) {
-      return '<div class="alert-card' + (al.reviewed ? ' reviewed' : '') + '"><div class="row"><strong>' + (al.reviewed ? 'Reviewed: ' : 'Possible recurring issue: ') + esc(al.category) + '</strong><span class="small muted">' + al.count + ' records between ' + esc(fmtDate(al.firstDate)) + ' and ' + esc(fmtDate(al.lastDate)) + ' (rule: ' + al.threshold + ' within ' + al.windowDays + ' days)' + (al.active ? '' : ', older pattern') + '</span>' +
-        (!al.reviewed && canReview ? '<button class="btn btn-sm" style="margin-left:auto" data-act="reviewAlert" data-key="' + esc(al.key) + '">Mark as reviewed</button>' : '') + '</div>' +
+      return '<div class="alert-card' + (al.reviewed ? ' reviewed' : '') + '"><div class="row"><strong>' + (al.reviewed ? 'Reviewed: ' : 'Repeat coaching: ') + esc(al.category) + '</strong><span class="small muted">' + al.count + ' records between ' + esc(fmtDate(al.firstDate)) + ' and ' + esc(fmtDate(al.lastDate)) + ' (rule: ' + al.threshold + ' within ' + al.windowDays + ' days)' + (al.active ? '' : ', older pattern') + '</span>' +
+        (!al.reviewed && canReview ? '<button class="btn btn-sm" style="margin-left:auto" data-act="reviewAlert" data-key="' + esc(al.key) + '">Mark as reviewed</button>' : '') +
+        (!al.reviewed && !canReview && al.active ? '<span class="b warn" style="margin-left:auto">Waiting for a manager review</span>' : '') + '</div>' +
         '<div class="small" style="margin-top:6px">Contributing records: ' + al.coachingIds.map(function (cid) { return '<button class="btn btn-ghost btn-sm" data-act="openSession" data-id="' + esc(cid) + '">' + esc(cid) + '</button>'; }).join(' ') + '</div>' +
         (al.review ? '<div class="small" style="margin-top:4px">' + esc(al.review.ReviewOutcome) + ': ' + esc(al.review.ReviewNote) + ' <span class="muted">(' + esc(al.review.CreatedBy) + ', ' + esc(fmtTs(al.review.CreatedAt)) + ')</span></div>'
           : '<div class="small muted" style="margin-top:4px">Review possible causes such as process clarity, training, tools or workload before drawing conclusions about the agent.</div>') + '</div>';
@@ -4432,9 +4726,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       { k: 'Name', label: 'Template name', req: true, max: 120 }, { k: 'CampaignID', label: 'Campaign', type: 'select', req: true, options: opts((isAdmin() ? [['ALL', 'All campaigns']] : []).concat(liveCamps().map(function (x) { return [x.CampaignID, x.Name]; })), t ? t.CampaignID : (isAdmin() ? 'ALL' : '')) },
       { k: 'Category', label: 'Category', max: 100, hint: 'Must match a category of the selected campaign (leave blank for all-campaign templates).' }, { k: 'Active', label: 'Availability', type: 'bool', text: 'Active', def: true },
       { k: 'c_CoachingMethod', label: 'Coaching method', type: 'select', options: opts(C.METHODS, c.CoachingMethod || '', 'None') },
-      { k: 'c_ExpectedStandard', label: 'What is expected (for observed-behaviour coaching)', type: 'textarea', value: c.ExpectedStandard || '', max: 1000 },
       { k: 'c_DiscussionPrompts', label: 'Discussion prompts', type: 'textarea', value: c.DiscussionPrompts || '', max: 2000 }, { k: 'c_ExpectedImprovement', label: 'Expected improvement', type: 'textarea', value: c.ExpectedImprovement || '', max: 2000 },
-      { k: 'c_SupportRequired', label: 'Support required', type: 'textarea', value: c.SupportRequired || '', max: 2000 }, { k: 'c_ActionItems', label: 'Action items (one per line)', type: 'textarea', value: (c.ActionItems || []).join('\n'), max: 6000 }],
+      { k: 'c_ActionItems', label: 'Action items (one per line)', type: 'textarea', value: (c.ActionItems || []).join('\n'), max: 6000 }],
       transform: function (r) {
         var content = {}; Object.keys(r).forEach(function (k) { if (k.indexOf('c_') === 0) { var v = r[k]; delete r[k]; if (k === 'c_ActionItems') { var arr = v.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (arr.length) content.ActionItems = arr; } else if (v) content[k.slice(2)] = v; } });
         r.Content = content;
@@ -4476,14 +4769,16 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
         })) + '</section>';
     },
     rules: function () {
-      var LABELS = { DueSoonDays: 'Follow-ups count as "due soon" this many days ahead', RecurringThreshold: 'Coaching records on the same topic that raise a recurring-issue alert', RecurringWindowDays: '…within this many days',
+      var LABELS = { FollowUpDays: 'Days to the first follow-up', FollowUpDaysByTopic: 'Different follow-up time for some topics', ReminderEmails: 'Reminder emails', AppUrl: 'App address (for the link in emails)', DueSoonDays: 'Follow-ups count as "due soon" this many days ahead', RecurringThreshold: 'Coaching records on the same topic that raise a recurring-issue alert', RecurringWindowDays: '…within this many days',
         Timezone: 'Time zone', Environment: 'Environment', RecurringScope: 'Count recurring issues', RecurringCountStatuses: 'Session statuses counted for recurring issues', TrainingMinAgents: 'Agents coached on the same topic that suggest a training need', TrainingWindowDays: '…within this many days (training)', DocumentationExtraFields: 'Extra fields a completed record must have' };
-      var basic = ['DueSoonDays', 'RecurringThreshold', 'RecurringWindowDays'], adv = Object.keys(C.DEFAULT_SETTINGS).filter(function (k) { return basic.indexOf(k) < 0; });
+      var basic = ['FollowUpDays', 'FollowUpDaysByTopic', 'ReminderEmails', 'AppUrl', 'DueSoonDays', 'RecurringThreshold', 'RecurringWindowDays'], adv = Object.keys(C.DEFAULT_SETTINGS).filter(function (k) { return basic.indexOf(k) < 0; });
       var field = function (k) {
         var v = S.settings[k], id = 'st-' + k, d = C.DEFAULT_SETTINGS[k][1];
         var input = k === 'Environment' ? '<select id="' + id + '" class="input" data-st="' + k + '">' + opts(['PROTOTYPE', 'PRODUCTION'], v) + '</select>' : k === 'RecurringScope' ? '<select id="' + id + '" class="input" data-st="' + k + '">' + opts([['CAMPAIGN', 'Per campaign'], ['ALL', 'Across campaigns']], v) + '</select>'
+          : k === 'ReminderEmails' ? '<select id="' + id + '" class="input" data-st="' + k + '">' + opts([['ON', 'On'], ['OFF', 'Off']], v) + '</select>'
+          : k === 'FollowUpDaysByTopic' ? '<textarea id="' + id + '" class="input mono" rows="4" data-st="' + k + '" placeholder="Attendance = 7&#10;Legacy: Quality and Compliance = 21">' + esc(v) + '</textarea>'
           : '<input id="' + id + '" class="input" data-st="' + k + '" value="' + esc(v) + '"' + (/Days$|Threshold$|MinAgents$/.test(k) ? ' inputmode="numeric"' : '') + '>';
-        return '<div><label class="lbl" for="' + id + '">' + esc(LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2')) + '</label>' + input + '<div class="hint">' + esc(d) + '</div><div class="err" id="e-' + k + '" hidden></div></div>';
+        return '<div' + (k === 'FollowUpDaysByTopic' ? ' class="span2"' : '') + '><label class="lbl" for="' + id + '">' + esc(LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2')) + '</label>' + input + '<div class="hint">' + esc(d) + '</div><div class="err" id="e-' + k + '" hidden></div></div>';
       };
       return '<div class="page-head"><div><p>The defaults suit most teams. Changes apply immediately for everyone and are recorded in the audit log.</p></div></div><section class="panel"><div class="panel-b"><div class="fgrid">' + basic.map(field).join('') + '</div>' +
         '<details class="adv" style="margin-top:16px"><summary><b>Advanced</b> <span class="muted small">Time zone, environment and detection rules. Rarely needs changing.</span></summary><div class="fgrid" style="margin-top:12px">' + adv.map(field).join('') + '</div></details>' +
