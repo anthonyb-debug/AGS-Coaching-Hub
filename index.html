@@ -638,7 +638,8 @@ var AGSCore = (function () {
     FollowUpDays: ['14', 'Days from the coaching date to the first follow-up, unless a topic below says otherwise.'],
     FollowUpDaysByTopic: ['', 'One per line: "Topic = days" for every campaign, or "Campaign: Topic = days" for one campaign. Example: Attendance = 7'],
     ReminderEmails: ['ON', 'ON sends a morning email to team leads with late and due follow-ups, and a Monday summary to Managers and Admins. Needs the reminder schedule installed in Apps Script.'],
-    AppUrl: ['', 'The address of this app (for example https://agscoachinghub.vercel.app). Used for the link in reminder emails.']
+    AppUrl: ['', 'The address of this app (for example https://agscoachinghub.vercel.app). Used for the link in reminder emails.'],
+    SessionHours: ['12', 'How long people stay signed in after signing in with Google (hours, 1–168). Removing someone\'s access still takes effect immediately.']
   };
 
   // ------------------------------------------------------------------
@@ -2119,6 +2120,7 @@ var AGSCore = (function () {
     FollowUpDays: function (v) { return /^\d{1,3}$/.test(v) && +v >= 1 && +v <= 180 ? '' : 'Enter a whole number of days from 1 to 180.'; },
     FollowUpDaysByTopic: function (v) { var bad = parseTopicDays(v).bad; return v.length > 4000 ? 'Keep this under 4000 characters.' : bad.length ? 'Line ' + bad.join(', ') + ' should look like "Attendance = 7" or "Legacy: Attendance = 7" (1 to 180 days).' : ''; },
     ReminderEmails: function (v) { return v === 'ON' || v === 'OFF' ? '' : 'Choose ON or OFF.'; },
+    SessionHours: function (v) { return /^\d{1,3}$/.test(v) && +v >= 1 && +v <= 168 ? '' : 'Enter a number of hours from 1 to 168 (7 days).'; },
     AppUrl: function (v) { return v === '' || /^https:\/\/[^\s"'<>]{3,300}$/.test(v) ? '' : 'Enter the full https:// address, or leave it blank.'; },
     Timezone: function (v) { return /^(UTC|[A-Za-z]+(\/[A-Za-z0-9_+\-]+){1,2})$/.test(v) ? '' : 'Enter an IANA timezone such as Asia/Manila.'; },
     Environment: function (v) { return v === 'PROTOTYPE' || v === 'PRODUCTION' ? '' : 'Use PROTOTYPE or PRODUCTION.'; },
@@ -2889,17 +2891,31 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     }
   };
   function HttpTransport() { }
-  HttpTransport.prototype.call = function (action, payload, requestId) {
-    return getToken().then(function (tok) {
+  // A session pass (from the server, after a Google sign-in) is kept on this device and sent instead of a Google token
+  // until it expires (12 hours by default, like the other AGS hubs). If the server refuses it, it is dropped and the
+  // request is retried once with a Google sign-in.
+  var SESS_KEY = 'ags_coaching_session';
+  function getSession() { var s = lsGet(SESS_KEY, null); return s && s.t && s.x * 1000 - Date.now() > 60000 ? s : null; }
+  function saveSession(sess) { if (sess && sess.token && sess.exp) lsSet(SESS_KEY, { t: sess.token, x: sess.exp, p: S.picture || (getSession() || {}).p || '' }); }
+  function clearSession() { try { localStorage.removeItem(SESS_KEY); } catch (e) { } }
+  function credential() { var s = getSession(); if (s) return Promise.resolve({ sessionToken: s.t }); return getToken().then(function (tok) { return { idToken: tok }; }); }
+  HttpTransport.prototype.call = function (action, payload, requestId, retried) {
+    var self = this;
+    return credential().then(function (cred) {
       var ctl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctl) ctl.abort(); }, 45000);
       return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', redirect: 'follow', signal: ctl ? ctl.signal : undefined,
-        body: JSON.stringify({ action: action, payload: payload, requestId: requestId, idToken: tok }) })
+        body: JSON.stringify({ action: action, payload: payload, requestId: requestId, idToken: cred.idToken, sessionToken: cred.sessionToken }) })
         .then(function (r) {
           clearTimeout(timer);
           if (!r.ok) { var ne = netErr('Google did not return a response (HTTP ' + r.status + '). This is usually temporary.'); ne.httpStatus = r.status; throw ne; }
           return r.json().catch(function () { throw netErr('The server returned an unexpected response. Check API_URL and that the web app is deployed with the documented access setting.'); });
         }, function (e) { clearTimeout(timer); throw netErr(e && e.name === 'AbortError' ? 'The request timed out.' : 'Could not reach the server. Check your connection.'); })
-        .then(function (j) { if (!j || typeof j.ok !== 'boolean') throw netErr('Unexpected response from the server.'); if (!j.ok) throw j.error; return j.data; });
+        .then(function (j) {
+          if (!j || typeof j.ok !== 'boolean') throw netErr('Unexpected response from the server.');
+          if (!j.ok) { if (cred.sessionToken && j.error && j.error.code === 'UNAUTHENTICATED' && !retried) { clearSession(); return self.call(action, payload, requestId, true); } throw j.error; }
+          if (j.session) saveSession(j.session);
+          return j.data;
+        });
     });
   };
   function GasTransport() { }
@@ -3043,7 +3059,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
       if (!S.user) startServer('http');
     },
     button: function (el) { google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 280 }); },
-    signOut: function () { try { google.accounts.id.disableAutoSelect(); } catch (e) { } S.token = null; S.tokenExp = 0; S.picture = ''; clearToken(); }
+    signOut: function () { try { google.accounts.id.disableAutoSelect(); } catch (e) { } S.token = null; S.tokenExp = 0; S.picture = ''; clearToken(); clearSession(); }
   };
   var TOKEN_KEY = 'ags_idt';
   var SS = (function () { try { var k = '__ags_s'; sessionStorage.setItem(k, '1'); sessionStorage.removeItem(k); return sessionStorage; } catch (e) { return null; } })();
@@ -3065,7 +3081,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
     return new Promise(function (res, rej) {
       Auth.waiters.push({ res: res, rej: rej });
       if (Auth.waiters.length > 1) return;
-      var el = openModal({ title: 'Sign in again', sticky: true, body: '<div id="reauth-box"><p>Your Google sign-in has expired. Sign in again to continue. Open forms keep their content, and nothing was saved while you were signed out.</p><div id="reauth-btn" style="margin-top:14px"></div></div>',
+      var el = openModal({ title: 'Sign in again', sticky: true, body: '<div id="reauth-box"><p>Your session has ended. Sign in with Google again to continue. Open forms keep their content, and nothing was saved while you were signed out.</p><div id="reauth-btn" style="margin-top:14px"></div></div>',
         foot: '<button class="btn" id="reauth-cancel">Cancel</button>' });
       el.querySelector('#reauth-cancel').onclick = function () { var w = Auth.waiters; Auth.waiters = []; closeModal(true); w.forEach(function (x) { x.rej({ code: 'UNAUTHENTICATED', message: 'Sign-in was cancelled. The change was not saved.' }); }); };
       Auth.load().then(function () { Auth.button(el.querySelector('#reauth-btn')); try { google.accounts.id.prompt(); } catch (e) { } }, function (e) { el.querySelector('#reauth-btn').innerHTML = '<div class="note bad">' + esc(e.message) + '</div>'; });
@@ -4769,7 +4785,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
         })) + '</section>';
     },
     rules: function () {
-      var LABELS = { FollowUpDays: 'Days to the first follow-up', FollowUpDaysByTopic: 'Different follow-up time for some topics', ReminderEmails: 'Reminder emails', AppUrl: 'App address (for the link in emails)', DueSoonDays: 'Follow-ups count as "due soon" this many days ahead', RecurringThreshold: 'Coaching records on the same topic that raise a recurring-issue alert', RecurringWindowDays: '…within this many days',
+      var LABELS = { FollowUpDays: 'Days to the first follow-up', SessionHours: 'Stay signed in for (hours)', FollowUpDaysByTopic: 'Different follow-up time for some topics', ReminderEmails: 'Reminder emails', AppUrl: 'App address (for the link in emails)', DueSoonDays: 'Follow-ups count as "due soon" this many days ahead', RecurringThreshold: 'Coaching records on the same topic that raise a recurring-issue alert', RecurringWindowDays: '…within this many days',
         Timezone: 'Time zone', Environment: 'Environment', RecurringScope: 'Count recurring issues', RecurringCountStatuses: 'Session statuses counted for recurring issues', TrainingMinAgents: 'Agents coached on the same topic that suggest a training need', TrainingWindowDays: '…within this many days (training)', DocumentationExtraFields: 'Extra fields a completed record must have' };
       var basic = ['FollowUpDays', 'FollowUpDaysByTopic', 'ReminderEmails', 'AppUrl', 'DueSoonDays', 'RecurringThreshold', 'RecurringWindowDays'], adv = Object.keys(C.DEFAULT_SETTINGS).filter(function (k) { return basic.indexOf(k) < 0; });
       var field = function (k) {
@@ -4971,8 +4987,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MemoryRe
   window.addEventListener('beforeunload', function (e) { var m = topModal(); if (m && m._form && m._form.dirty) { e.preventDefault(); e.returnValue = ''; } });
   function boot() {
     if (window.google && google.script && google.script.run) { startServer('gas'); return; }
-    if (CFG.API_URL && CFG.GOOGLE_CLIENT_ID && restoreToken()) {
-      startServer('http');                       // refresh keeps you signed in for this tab
+    var sess = CFG.API_URL && CFG.GOOGLE_CLIENT_ID ? getSession() : null; if (sess && !S.picture && sess.p) S.picture = sess.p;
+    if (CFG.API_URL && CFG.GOOGLE_CLIENT_ID && (restoreToken() || sess)) {
+      startServer('http');                       // a session pass keeps you signed in across refreshes and new tabs until it expires
       Auth.load().catch(function () { });        // ready for re-sign-in when the token expires
       return;
     }
